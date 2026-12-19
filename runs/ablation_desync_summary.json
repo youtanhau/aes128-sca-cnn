@@ -1,0 +1,232 @@
+{
+  "experiment": "aes128_sca_desync_ablation",
+  "desync_levels": [
+    0,
+    2,
+    6,
+    10
+  ],
+  "num_experiments": 50,
+  "byte_index": 2,
+  "true_key_hex": "0xF6",
+  "noise_std": 1.35,
+  "summary_figure": "runs\\ablation_desync_summary.png",
+  "levels": [
+    {
+      "desync_max": 0,
+      "exp_dir": "runs\\ablation_desync0",
+      "true_key_hex": "0xF6",
+      "evaluated_attack_traces": 500,
+      "snr_peak_sample": 45,
+      "snr_peak_value": 1.402344,
+      "snr_poi_offset": 0,
+      "methods": {
+        "SCACNN1D": {
+          "single_trace_acc": 0.402,
+          "first_traces_ge_lt_1": 16,
+          "stable_traces_ge_lt_1": 16,
+          "ge_at_100": 0.0,
+          "sr_at_100": 1.0,
+          "final_ge": 0.0,
+          "final_sr": 1.0,
+          "recovered_key_hex": "0xF6",
+          "key_recovered_exact": true,
+          "best_epoch": 4,
+          "best_val_loss": 1.396764,
+          "best_val_acc": 0.39875,
+          "train_time_sec": 42.65
+        },
+        "SCAMLP": {
+          "single_trace_acc": 0.424,
+          "first_traces_ge_lt_1": 14,
+          "stable_traces_ge_lt_1": 14,
+          "ge_at_100": 0.0,
+          "sr_at_100": 1.0,
+          "final_ge": 0.0,
+          "final_sr": 1.0,
+          "recovered_key_hex": "0xF6",
+          "key_recovered_exact": true,
+          "best_epoch": 4,
+          "best_val_loss": 1.33115,
+          "best_val_acc": 0.3925,
+          "train_time_sec": 11.438
+        },
+        "CPA": {
+          "single_trace_acc": null,
+          "first_traces_ge_lt_1": 30,
+          "stable_traces_ge_lt_1": 30,
+          "ge_at_100": 0.0,
+          "sr_at_100": 1.0,
+          "final_ge": 0.0,
+          "final_sr": 1.0,
+          "recovered_key_hex": "0xF6",
+          "key_recovered_exact": true,
+          "cpa_peak_corr": 0.774251,
+          "cpa_peak_sample": 45
+        }
+      }
+    },
+    {
+      "desync_max": 2,
+      "exp_dir": "runs\\ablation_desync2",
+      "true_key_hex": "0xF6",
+      "evaluated_attack_traces": 500,
+      "snr_peak_sample": 44,
+      "snr_peak_value": 0.179627,
+      "snr_poi_offset": 1,
+      "methods": {
+        "SCACNN1D": {
+          "single_trace_acc": 0.36,
+          "first_traces_ge_lt_1": 25,
+          "stable_traces_ge_lt_1": 25,
+          "ge_at_100": 0.0,
+          "sr_at_100": 1.0,
+          "final_ge": 0.0,
+          "final_sr": 1.0,
+          "recovered_key_hex": "0xF6",
+          "key_recovered_exact": true,
+          "best_epoch": 4,
+          "best_val_loss": 1.484547,
+          "best_val_acc": 0.365625,
+          "train_time_sec": 39.108
+        },
+        "SCAMLP": {
+          "single_trace_acc": 0.35,
+          "first_traces_ge_lt_1": 30,
+          "stable_traces_ge_lt_1": 30,
+          "ge_at_100": 0.0,
+          "sr_at_100": 1.0,
+          "final_ge": 0.0,
+          "final_sr": 1.0,
+          "recovered_key_hex": "0xF6",
+          "key_recovered_exact": true,
+          "best_epoch": 4,
+          "best_val_loss": 1.503316,
+          "best_val_acc": 0.365,
+          "train_time_sec": 11.118
+        },
+        "CPA": {
+          "single_trace_acc": null,
+          "first_traces_ge_lt_1": 111,
+          "stable_traces_ge_lt_1": 111,
+          "ge_at_100": 2.1,
+          "sr_at_100": 0.76,
+          "final_ge": 0.0,
+          "final_sr": 1.0,
+          "recovered_key_hex": "0xF6",
+          "key_recovered_exact": true,
+          "cpa_peak_corr": 0.416107,
+          "cpa_peak_sample": 44
+        }
+      }
+    },
+    {
+      "desync_max": 6,
+      "exp_dir": "runs\\ablation_desync6",
+      "true_key_hex": "0xF6",
+      "evaluated_attack_traces": 500,
+      "snr_peak_sample": 41,
+      "snr_peak_value": 0.034429,
+      "snr_poi_offset": 4,
+      "methods": {
+        "SCACNN1D": {
+          "single_trace_acc": 0.306,
+          "first_traces_ge_lt_1": 39,
+          "stable_traces_ge_lt_1": 39,
+          "ge_at_100": 0.0,
+          "sr_at_100": 1.0,
+          "final_ge": 0.0,
+          "final_sr": 1.0,
+          "recovered_key_hex": "0xF6",
+          "key_recovered_exact": true,
+          "best_epoch": 2,
+          "best_val_loss": 1.604286,
+          "best_val_acc": 0.315625,
+          "train_time_sec": 37.987
+        },
+        "SCAMLP": {
+          "single_trace_acc": 0.26,
+          "first_traces_ge_lt_1": 82,
+          "stable_traces_ge_lt_1": 89,
+          "ge_at_100": 0.42,
+          "sr_at_100": 0.82,
+          "final_ge": 0.0,
+          "final_sr": 1.0,
+          "recovered_key_hex": "0xF6",
+          "key_recovered_exact": true,
+          "best_epoch": 4,
+          "best_val_loss": 1.652893,
+          "best_val_acc": 0.29,
+          "train_time_sec": 11.561
+        },
+        "CPA": {
+          "single_trace_acc": null,
+          "first_traces_ge_lt_1": 244,
+          "stable_traces_ge_lt_1": 244,
+          "ge_at_100": 38.56,
+          "sr_at_100": 0.06,
+          "final_ge": 0.0,
+          "final_sr": 1.0,
+          "recovered_key_hex": "0xF6",
+          "key_recovered_exact": true,
+          "cpa_peak_corr": 0.267001,
+          "cpa_peak_sample": 49
+        }
+      }
+    },
+    {
+      "desync_max": 10,
+      "exp_dir": "runs\\ablation_desync10",
+      "true_key_hex": "0xF6",
+      "evaluated_attack_traces": 500,
+      "snr_peak_sample": 41,
+      "snr_peak_value": 0.018345,
+      "snr_poi_offset": 4,
+      "methods": {
+        "SCACNN1D": {
+          "single_trace_acc": 0.324,
+          "first_traces_ge_lt_1": 79,
+          "stable_traces_ge_lt_1": 92,
+          "ge_at_100": 0.68,
+          "sr_at_100": 0.76,
+          "final_ge": 0.0,
+          "final_sr": 1.0,
+          "recovered_key_hex": "0xF6",
+          "key_recovered_exact": true,
+          "best_epoch": 2,
+          "best_val_loss": 1.652006,
+          "best_val_acc": 0.2925,
+          "train_time_sec": 38.98
+        },
+        "SCAMLP": {
+          "single_trace_acc": 0.27,
+          "first_traces_ge_lt_1": 293,
+          "stable_traces_ge_lt_1": 293,
+          "ge_at_100": 17.48,
+          "sr_at_100": 0.22,
+          "final_ge": 0.0,
+          "final_sr": 1.0,
+          "recovered_key_hex": "0xF6",
+          "key_recovered_exact": true,
+          "best_epoch": 3,
+          "best_val_loss": 1.70902,
+          "best_val_acc": 0.285625,
+          "train_time_sec": 11.789
+        },
+        "CPA": {
+          "single_trace_acc": null,
+          "first_traces_ge_lt_1": 459,
+          "stable_traces_ge_lt_1": 459,
+          "ge_at_100": 62.82,
+          "sr_at_100": 0.0,
+          "final_ge": 0.0,
+          "final_sr": 1.0,
+          "recovered_key_hex": "0xF6",
+          "key_recovered_exact": true,
+          "cpa_peak_corr": 0.190631,
+          "cpa_peak_sample": 54
+        }
+      }
+    }
+  ]
+}
