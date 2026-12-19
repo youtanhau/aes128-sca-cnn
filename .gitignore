@@ -1,0 +1,24 @@
+# Python 虚拟环境与字节码缓存
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# 侧信道功耗轨迹数据文件（本地生成或外部数据集）
+data/*.npz
+data/*.h5
+data/**/*.npz
+data/**/*.h5
+
+# 训练模型权重文件（保留日志、指标与图表或按需追踪）
+runs/**/*.pt
+
+# 文档与临时文件
+*.docx
+**/~$*.docx
+*.tmp
+*.log
+
+# IDE 配置目录
+.vscode/
+.idea/
