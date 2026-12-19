@@ -2,6 +2,10 @@
 numpy>=1.26.0
 torch>=2.2.0
 matplotlib>=3.8.0
+pillow>=10.0.0
+
+# 实验报告自动排版生成依赖（Word .docx 构建脚本使用）
+python-docx>=1.1.0
 
 # 可选依赖：接入公开真实硬件侧信道数据集（如 ANSSI ASCAD .h5 / .hdf5）时使用
 # 若仅运行本地可控仿真实验（.npz），未安装 h5py 也可正常运行

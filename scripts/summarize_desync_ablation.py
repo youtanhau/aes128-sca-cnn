@@ -13,10 +13,13 @@ from __future__ import annotations
 
 import argparse
 import csv
+from decimal import Decimal, ROUND_HALF_UP
 import json
+import math
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 import numpy as np
+import torch
 import matplotlib
 
 matplotlib.use("Agg")
@@ -29,7 +32,17 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from evaluate import PALETTE, configure_chinese_matplotlib
+from dataset import load_raw_sca_data
+from evaluate import PALETTE, compute_snr_curve, configure_chinese_matplotlib
+
+
+PRIOR_ENTROPY_NATS = -sum((math.comb(8, c) / 256.0) * math.log(math.comb(8, c) / 256.0) for c in range(9))
+
+
+def fmt_rhu(val: float, decimals: int = 4) -> str:
+    """按十进制标准 ROUND_HALF_UP 四舍五入格式化浮点数。"""
+    q = Decimal("1") if decimals <= 0 else Decimal("0." + "0" * (decimals - 1) + "1")
+    return str(Decimal(str(val)).quantize(q, rounding=ROUND_HALF_UP))
 
 
 METHOD_ORDER = ["SCACNN1D", "SCAMLP", "CPA"]
@@ -46,9 +59,13 @@ METHOD_MARKERS = {
 
 
 def load_history_best_stats(run_subdir: Path) -> Dict[str, Any]:
-    """从模型训练目录读取 `history.csv`（及可选 `history.json`）提取最优 val_loss 及其对应轮次。"""
+    """
+    从模型训练目录只读提取最优 val_loss 及其对应轮次。
+    优先读取 `best_model.pt` 中保存的未舍入原始双精度浮点值避免二次舍入误差，若权重文件不存在则回退读取 `history.csv`。
+    """
     csv_path = run_subdir / "history.csv"
     json_path = run_subdir / "history.json"
+    ckpt_path = run_subdir / "best_model.pt"
 
     best_epoch: Optional[int] = None
     best_val_loss: Optional[float] = None
@@ -77,11 +94,27 @@ def load_history_best_stats(run_subdir: Path) -> Dict[str, Any]:
             jdata = json.load(f_j)
             total_time_sec = jdata.get("total_train_time_sec", total_time_sec)
 
+    best_val_loss_raw = best_val_loss
+    if ckpt_path.is_file():
+        ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=True)
+        if "best_val_loss" in ckpt:
+            best_val_loss_raw = float(ckpt["best_val_loss"])
+        if "best_val_acc" in ckpt:
+            best_val_acc = float(ckpt["best_val_acc"])
+        if "best_epoch" in ckpt:
+            best_epoch = int(ckpt["best_epoch"])
+
+    mi_raw = (PRIOR_ENTROPY_NATS - best_val_loss_raw) if best_val_loss_raw is not None else None
+
     return {
         "history_csv": str(csv_path) if csv_path.is_file() else None,
         "total_epochs": total_epochs,
         "best_epoch": best_epoch,
-        "best_val_loss": round(best_val_loss, 6) if best_val_loss is not None else None,
+        "best_val_loss_raw": best_val_loss_raw,
+        "best_val_loss": float(fmt_rhu(best_val_loss_raw, 6)) if best_val_loss_raw is not None else None,
+        "best_val_loss_4dp": fmt_rhu(best_val_loss_raw, 4) if best_val_loss_raw is not None else None,
+        "perceived_mi_raw": mi_raw,
+        "perceived_mi_4dp": fmt_rhu(mi_raw, 4) if mi_raw is not None else None,
         "best_val_acc": round(best_val_acc, 6) if best_val_acc is not None else None,
         "train_time_sec": total_time_sec,
     }
@@ -124,13 +157,21 @@ def collect_ablation_records(
                 enriched["train_summary"] = hist_map[name]
             methods_by_name[name] = enriched
 
+        snr_info = dict(mdata["snr"])
+        npz_candidate = PROJECT_ROOT / mdata["dataset"]["source_path"]
+        if npz_candidate.is_file():
+            raw_npz = load_raw_sca_data(npz_candidate, leakage="hw", byte_index=int(mdata["dataset"]["byte_index"]))
+            snr_info["peak_value_raw"] = float(np.max(compute_snr_curve(raw_npz["X_profiling"], raw_npz["Y_profiling"])))
+        else:
+            snr_info["peak_value_raw"] = float(snr_info["peak_value"])
+
         records.append(
             {
                 "desync_max": int(d),
                 "exp_dir": str(exp_dir),
                 "dataset": mdata["dataset"],
                 "num_experiments": mdata["num_experiments"],
-                "snr": mdata["snr"],
+                "snr": snr_info,
                 "methods": methods_by_name,
             }
         )
@@ -203,6 +244,7 @@ def plot_ablation_summary(
     desync_vals = [r["desync_max"] for r in records]
     cap_y = max_traces + 42
 
+    ax_top_r.axhline(0, color="#CCCCCC", linewidth=0.75, zorder=1)
     ax_top_r.axhline(
         max_traces,
         color=PALETTE["poi"],
@@ -250,18 +292,39 @@ def plot_ablation_summary(
                     color=color,
                 )
             else:
-                if m_name == "CPA":
-                    xy_off = (0, 8)
-                elif m_name == "SCACNN1D":
-                    xy_off = (10, -2) if x_d == 0 else (0, 7)
+                ha_align = "center"
+                if x_d == 0:
+                    if m_name == "CPA":
+                        xy_off = (-4, 9)
+                    elif m_name == "SCACNN1D":
+                        xy_off = (9, 5)
+                        ha_align = "left"
+                    else:
+                        xy_off = (0, -14)
+                elif x_d == 2:
+                    if m_name == "CPA":
+                        xy_off = (-3, 8)
+                    elif m_name == "SCACNN1D":
+                        xy_off = (-5, 8)
+                    else:
+                        xy_off = (7, -14)
+                        ha_align = "left"
+                elif x_d == 6:
+                    if m_name == "CPA":
+                        xy_off = (0, 8)
+                    elif m_name == "SCAMLP":
+                        xy_off = (-5, 8)
+                    else:
+                        xy_off = (0, -14)
                 else:
-                    xy_off = (0, -13)
+                    xy_off = (0, 8) if m_name != "SCAMLP" else (0, -14)
+
                 ax_top_r.annotate(
                     f"{y_v}",
                     xy=(x_d, y_v),
                     xytext=xy_off,
                     textcoords="offset points",
-                    ha="center",
+                    ha=ha_align,
                     fontsize=8.3,
                     color=color,
                     fontweight="bold",
@@ -272,7 +335,7 @@ def plot_ablation_summary(
     ax_top_r.set_ylabel("所需攻击轨迹数 (越少越优)")
     ax_top_r.set_xticks(desync_vals)
     ax_top_r.set_xlim(-0.7, max(desync_vals) + 0.8)
-    ax_top_r.set_ylim(0, cap_y + 52)
+    ax_top_r.set_ylim(-42, cap_y + 52)
     ax_top_r.grid(True)
     ax_top_r.legend(loc="upper left", fontsize=8.3, framealpha=0.92)
 
@@ -364,7 +427,11 @@ def export_summary_files(
             }
             if "train_summary" in m:
                 entry["best_epoch"] = m["train_summary"]["best_epoch"]
+                entry["best_val_loss_raw"] = m["train_summary"]["best_val_loss_raw"]
                 entry["best_val_loss"] = m["train_summary"]["best_val_loss"]
+                entry["best_val_loss_4dp"] = m["train_summary"]["best_val_loss_4dp"]
+                entry["perceived_mi_raw"] = m["train_summary"]["perceived_mi_raw"]
+                entry["perceived_mi_4dp"] = m["train_summary"]["perceived_mi_4dp"]
                 entry["best_val_acc"] = m["train_summary"]["best_val_acc"]
                 entry["train_time_sec"] = m["train_summary"]["train_time_sec"]
             if "cpa_peak_corr" in m:
@@ -380,10 +447,15 @@ def export_summary_files(
                 "evaluated_attack_traces": rec["dataset"]["evaluated_attack_traces"],
                 "snr_peak_sample": rec["snr"]["peak_sample"],
                 "snr_peak_value": rec["snr"]["peak_value"],
+                "snr_peak_value_raw": rec["snr"]["peak_value_raw"],
                 "snr_poi_offset": rec["snr"]["poi_offset"],
                 "methods": methods_clean,
             }
         )
+
+    snr_first_raw = compact_levels[0]["snr_peak_value_raw"]
+    snr_last_raw = compact_levels[-1]["snr_peak_value_raw"]
+    snr_ratio_raw = snr_first_raw / snr_last_raw
 
     payload = {
         "experiment": "aes128_sca_desync_ablation",
@@ -392,6 +464,11 @@ def export_summary_files(
         "byte_index": records[0]["dataset"]["byte_index"],
         "true_key_hex": records[0]["dataset"]["true_key_hex"],
         "noise_std": records[0]["dataset"]["noise_std"],
+        "prior_entropy_nats_raw": PRIOR_ENTROPY_NATS,
+        "prior_entropy_nats_4dp": fmt_rhu(PRIOR_ENTROPY_NATS, 4),
+        "snr_attenuation_ratio_raw": snr_ratio_raw,
+        "snr_attenuation_ratio_2dp": fmt_rhu(snr_ratio_raw, 2),
+        "snr_attenuation_ratio_1dp": fmt_rhu(snr_ratio_raw, 1),
         "summary_figure": str(out_png),
         "levels": compact_levels,
     }
@@ -417,7 +494,7 @@ def export_summary_files(
 
     for lvl in compact_levels:
         d = lvl["desync_max"]
-        snr_str = f"{lvl['snr_peak_value']:.4f} (`t={lvl['snr_peak_sample']}`)"
+        snr_str = f"{fmt_rhu(lvl['snr_peak_value_raw'], 4)} (`t={lvl['snr_peak_sample']}`)"
         for idx_m, m_name in enumerate(METHOD_ORDER):
             if m_name not in lvl["methods"]:
                 continue
@@ -426,10 +503,10 @@ def export_summary_files(
             if idx_m > 0:
                 d_cell = f"±{d}" if d > 0 else "0"
 
-            if m.get("best_val_loss") is not None:
-                vloss_str = f"{m['best_val_loss']:.4f} (Ep {m['best_epoch']})"
+            if m.get("best_val_loss_4dp") is not None:
+                vloss_str = f"{m['best_val_loss_4dp']} (Ep {m['best_epoch']}, Î={m['perceived_mi_4dp']})"
             elif m.get("cpa_peak_corr") is not None:
-                vloss_str = f"\\|r\\|={m['cpa_peak_corr']:.4f} (`t={m['cpa_peak_sample']}`)"
+                vloss_str = f"\\|r\\|={fmt_rhu(m['cpa_peak_corr'], 4)} (`t={m['cpa_peak_sample']}`)"
             else:
                 vloss_str = "—"
 
@@ -443,6 +520,13 @@ def export_summary_files(
                 f"{first_str} | {stable_str} | {m['ge_at_100']:.2f} | {m['final_ge']:.4f} | "
                 f"{m['final_sr']*100:.1f}% | `{m['recovered_key_hex']}` ({hit_str}) |"
             )
+
+    md_lines.extend(
+        [
+            "",
+            f"> **口径说明**：表中 `best_val_loss`、感知互信息 `Î(X; Y) = H(Y) − best_val_loss`（精确先验熵 `H(Y) = {fmt_rhu(PRIOR_ENTROPY_NATS, 4)} nats`）及 SNR 衰减倍数（`±0 → ±10` 衰减 **`{payload['snr_attenuation_ratio_2dp']}` 倍**，保留 1 位小数为 **`{payload['snr_attenuation_ratio_1dp']}` 倍**）均由未舍入原始双精度浮点值计算后统一按 `ROUND_HALF_UP` 四舍五入。",
+        ]
+    )
 
     out_md.write_text("\n".join(md_lines) + "\n", encoding="utf-8")
 
