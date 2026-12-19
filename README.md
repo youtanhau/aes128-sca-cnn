@@ -16,7 +16,13 @@ aes128_sca_cnn/
 ├── dataset.py          # 无数据泄漏逐时间点标准化 DataLoader 及 ASCAD HDF5 适配接口
 ├── model.py            # 轻量级 SCAMLP 基线与抗抖动 SCACNN1D 模型定义
 ├── train.py            # 训练脚本（自动保存 best_model.pt 及逐轮 history.csv / history.json）
-└── evaluate.py         # 核心侧信道评估（Key Rank / GE / SR / SNR）、CPA 对比与 300 DPI 出图
+├── evaluate.py         # 核心侧信道评估（Key Rank / GE / SR / SNR）、CPA 对比与 300 DPI 出图
+├── docs/
+│   └── sca_audit.md    # 代码无数据泄漏、CPA 中心化等价性与边界安全裕度专项自审报告
+└── scripts/
+    ├── redraw_ablation_figures.py    # 只读重绘单档图表（框外图例防遮挡、整数轮次刻度）
+    ├── summarize_desync_ablation.py  # 四档时钟抖动消融汇总（ROUND_HALF_UP 总表与全景大图）
+    └── build_sca_report_docx.py      # 自动构建中文学术排版 Word 实验报告初稿（.docx 已忽略）
 ```
 
 ---
@@ -68,9 +74,52 @@ python -m venv .venv
 
 ---
 
-## 4. 接入真实硬件轨迹（如 ASCAD HDF5）与抗抖动消融扩展
+## 4. 四档时钟抖动消融实验（`exp/desync-ablation`）
 
-### 4.1 接入 ASCAD 等真实 HDF5 轨迹
+在完成只读代码无泄漏自审（详见 [`docs/sca_audit.md`](docs/sca_audit.md)）后，本分支在统一基准配置下开展了 **`desync_max = 0, 2, 6, 10`** 四档随机时钟抖动受控消融实验：
+- **统一配置**：`Profiling = 8,000` 条（Train `6,400` / Val `1,600`）、`Attack = 500` 条、`trace_len = 100`、`byte_index = 2`（四档固定真值密钥字节均为 `0xF6`）、`leakage = hw`（9 类，精确先验熵 `1.7635 nats`）、`noise_std = 1.35`、`epochs = 20`、`batch_size = 64`、`lr = 1e-3`，三方法共享 `50` 次随机洗牌序列。
+
+### 4.1 四档消融核心指标总表（引用自 `runs/ablation_desync_summary.md`）
+
+| `desync_max` | Profiling 峰值 SNR (`t`) | 方法 | 最优 `val_loss` (Epoch, 感知互信息 `Î`) | 攻击单条准确率 | 首次 `GE<1` | 稳定 `GE<1` | 中期 GE (`100`条) | 最终 GE (`500`条) | 最终 SR (`500`条) | 恢复密钥 |
+| :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **0** | 1.4023 (`t=45`) | **SCACNN1D** | 1.3968 (Ep 4, Î=0.3667) | 40.20% | 16 | 16 | 0.00 | 0.0000 | 100.0% | `0xF6` (OK) |
+| 0 | 1.4023 (`t=45`) | **SCAMLP** | 1.3311 (Ep 4, Î=0.4324) | 42.40% | 14 | 14 | 0.00 | 0.0000 | 100.0% | `0xF6` (OK) |
+| 0 | 1.4023 (`t=45`) | **CPA** | \|r\|=0.7743 (`t=45`) | — | 30 | 30 | 0.00 | 0.0000 | 100.0% | `0xF6` (OK) |
+| **±2** | 0.1796 (`t=44`) | **SCACNN1D** | 1.4845 (Ep 4, Î=0.2790) | 36.00% | 25 | 25 | 0.00 | 0.0000 | 100.0% | `0xF6` (OK) |
+| ±2 | 0.1796 (`t=44`) | **SCAMLP** | 1.5033 (Ep 4, Î=0.2602) | 35.00% | 30 | 30 | 0.00 | 0.0000 | 100.0% | `0xF6` (OK) |
+| ±2 | 0.1796 (`t=44`) | **CPA** | \|r\|=0.4161 (`t=44`) | — | 111 | 111 | 2.10 | 0.0000 | 100.0% | `0xF6` (OK) |
+| **±6** | 0.0344 (`t=41`) | **SCACNN1D** | 1.6043 (Ep 2, Î=0.1592) | 30.60% | 39 | 39 | 0.00 | 0.0000 | 100.0% | `0xF6` (OK) |
+| ±6 | 0.0344 (`t=41`) | **SCAMLP** | 1.6529 (Ep 4, Î=0.1106) | 26.00% | 82 | 89 | 0.42 | 0.0000 | 100.0% | `0xF6` (OK) |
+| ±6 | 0.0344 (`t=41`) | **CPA** | \|r\|=0.2670 (`t=49`) | — | 244 | 244 | 38.56 | 0.0000 | 100.0% | `0xF6` (OK) |
+| **±10** | 0.0183 (`t=41`) | **SCACNN1D** | 1.6520 (Ep 2, Î=0.1115) | 32.40% | 79 | 92 | 0.68 | 0.0000 | 100.0% | `0xF6` (OK) |
+| ±10 | 0.0183 (`t=41`) | **SCAMLP** | 1.7090 (Ep 3, Î=0.0545) | 27.00% | 293 | 293 | 17.48 | 0.0000 | 100.0% | `0xF6` (OK) |
+| ±10 | 0.0183 (`t=41`) | **CPA** | \|r\|=0.1906 (`t=54`) | — | 459 | 459 | 62.82 | 0.0000 | 100.0% | `0xF6` (OK) |
+
+> **口径说明**：`best_val_loss`、感知互信息 `Î(X; Y) = H(Y) − best_val_loss`（`H(Y) = 1.7635 nats`）以及 `±0 → ±10` 逐点 SNR 衰减倍数（**`76.44` 倍**，保留 1 位小数为 **`76.4` 倍**）均由未舍入原始双精度浮点值计算后统一按 `ROUND_HALF_UP` 四舍五入。
+
+![AES-128 四档时钟抖动消融实验全景对比](runs/ablation_desync_summary.png)
+
+### 4.2 审计文档与 `scripts/` 辅助脚本说明
+
+- **[`docs/sca_audit.md`](docs/sca_audit.md)**：逐行核查 `mean`/`std` 训练子集隔离、CPA 预减全局常数均值在任意前缀上恒等抵消的代数证明、Key Rank 无偏期望并列排名与边界安全裕度，并对参数量差异与早停动力学做分级记录。
+- **`scripts/redraw_ablation_figures.py`**：在不重新训练的前提下，只读加载既有数据与 `metrics.json` / `history.csv` 重绘四档单图（消除 SR 图例遮挡、统一整数 Epoch 刻度、精确标注主 PoI 抖动窗口）。
+- **`scripts/summarize_desync_ablation.py`**：自动汇总四档实验指标，导出 `runs/ablation_desync_summary.json`、`runs/ablation_desync_summary.md` 与 300 DPI 6 子图全景图 `runs/ablation_desync_summary.png`。
+- **`scripts/build_sca_report_docx.py`**：只读提取仓库全部实测指标、审计记录与高清图表，自动构建含原生 Word OMML 数学公式、三线表与动态页码的实验报告初稿（输出至 `reports/AES128_侧信道密钥恢复实验报告_初稿.docx`，已被 `.gitignore` 自动忽略）。
+
+一键刷新图表、汇总表与 Word 实验报告初稿命令：
+
+```powershell
+.\.venv\Scripts\python.exe scripts/redraw_ablation_figures.py
+.\.venv\Scripts\python.exe scripts/summarize_desync_ablation.py
+.\.venv\Scripts\python.exe scripts/build_sca_report_docx.py
+```
+
+---
+
+## 5. 接入真实硬件轨迹（如 ASCAD HDF5）与自定义消融扩展
+
+### 5.1 接入 ASCAD 等真实 HDF5 轨迹
 `dataset.py` 已内置面向 `Profiling_traces` / `Attack_traces` 标准分组结构的 `load_ascad_h5()` 适配函数：
 
 1. 将下载好的 `ASCAD.h5`（或 `ASCAD_desync50.h5`）放入 `data/` 目录；
@@ -84,5 +133,5 @@ python -m venv .venv
    .\.venv\Scripts\python.exe evaluate.py --data data/ASCAD.h5 --checkpoints runs/ascad_cnn --save-dir runs/ascad_eval
    ```
 
-### 4.2 开展时钟抖动（Desynchronization）消融实验
-只需调整 `simulator.py` 的 `--desync-max`（例如 `0`、`4`、`8`）生成不同失步程度的数据集，固定其余参数重新运行 `train.py` 与 `evaluate.py`，即可定量对比 `SCACNN1D`（平移鲁棒卷积池化）、`SCAMLP`（逐点全连接）与 `CPA`（逐时间点线性相关）在不同时钟抖动强度下的 `GE < 1` 所需轨迹数退化曲线。
+### 5.2 自定义时钟抖动（Desynchronization）消融实验
+只需调整 `simulator.py` 的 `--desync-max`（例如 `0`、`4`、`8`、`12`）生成不同失步程度的数据集，固定其余参数重新运行 `train.py` 与 `evaluate.py`，即可定量对比 `SCACNN1D`（平移鲁棒卷积池化）、`SCAMLP`（逐点全连接）与 `CPA`（逐时间点线性相关）在不同时钟抖动强度下的 `GE < 1` 所需轨迹数退化曲线。

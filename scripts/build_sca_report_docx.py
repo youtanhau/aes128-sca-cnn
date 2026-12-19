@@ -1978,19 +1978,23 @@ def build_report(repo_root: Path, output_docx: Path, branch_name: str = "exp/des
     add_body_p(
         doc,
         [
-            "本工程当前采用本地 Git 仓库管理（主干分支 ",
+            "本工程已托管至 GitHub 远端仓库 ",
+            ("https://github.com/youtanhau/aes128-sca-cnn", "code"),
+            "（主干基础框架位于 ",
             ("main", "code"),
-            "，消融实验分支 ",
+            " 分支，最新四档时钟抖动消融实验、无泄漏代码审计与 Word 报告生成脚本位于 ",
             (branch_name, "code"),
-            "，尚未推送远端服务器；若后续归档至 GitHub，可将远端仓库地址填入占位符 ",
-            ("<YOUR_GITHUB_REPO_URL>", "code"),
-            "）。在项目根目录下使用独立虚拟环境 ",
+            " 分支）。克隆仓库并配置独立虚拟环境 ",
             (".venv", "code"),
-            " 即可按如下命令完整复现密码学自检、四档时钟抖动消融实验及本 Word 报告构建：",
+            " 后，即可按如下命令完整复现密码学自检、四档时钟抖动消融实验及本 Word 报告构建：",
         ],
     )
 
     repro_cmds = [
+        "# 0. 克隆包含最新消融实验与报告脚本的分支并进入项目目录",
+        "git clone -b exp/desync-ablation https://github.com/youtanhau/aes128-sca-cnn.git",
+        "cd aes128-sca-cnn",
+        "",
         "# 1. 密码学原语 GF(2^8) 全表自检与语法检查",
         r".\.venv\Scripts\python.exe aes_utils.py",
         "",
